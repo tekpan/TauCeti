@@ -61,7 +61,7 @@ private theorem cauchyIndex_Ioo_aux (p q : R[X]) {a b : R} (hab : a < b)
     cauchyIndex p q (Ioo a b) =
       (signVariationsAt (sturmSeq p q) a : ℤ) - signVariationsAt (sturmSeq p q) b := by
   classical
-  induction p, q using sturmSeq.induct with
+  induction p, q using sturmSeq_induction with
   | case1 q => simp
   | case2 p q hp ih =>
     by_cases hq : q = 0

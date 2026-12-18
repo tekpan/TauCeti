@@ -235,7 +235,7 @@ theorem isAlternating {cs : List (Polynomial R)} (h : IsSignedRemainderSeq cs)
 /-- Mathlib's signed remainder sequence satisfies the algebraic chain conditions. -/
 theorem sturmSeq (p q : R[X]) : IsSignedRemainderSeq (Polynomial.sturmSeq p q) := by
   classical
-  induction p, q using Polynomial.sturmSeq.induct
+  induction p, q using Polynomial.sturmSeq_induction
   next q =>
     rw [sturmSeq_zero_left]
     exact ⟨by simp, by simp, by simp⟩

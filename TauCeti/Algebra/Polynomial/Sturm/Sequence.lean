@@ -30,13 +30,30 @@ namespace Polynomial
 
 variable {K : Type*} [Field K] [DecidableEq K]
 
+omit [DecidableEq K] in
+/-- Induction along the Sturm sequence: a property of `(p, q)` holds when it holds for `p = 0`
+and passes from `(q, -p % q)` to `(p, q)` for nonzero `p`. This has the shape of Mathlib's
+functional induction principle `sturmSeq.induct`, but is proved by well-founded recursion on the
+same measure. Using `sturmSeq.induct` makes Lean generate its auxiliary
+`sturmSeq._unary.induct` separately in each module that uses it. -/
+theorem sturmSeq_induction {motive : K[X] → K[X] → Prop} (case1 : ∀ q, motive 0 q)
+    (case2 : ∀ p q, p ≠ 0 → motive q (-p % q) → motive p q) (p q : K[X]) : motive p q :=
+  open scoped Classical in
+  if hp : p = 0 then hp ▸ case1 q
+  else case2 p q hp (sturmSeq_induction case1 case2 q (-p % q))
+termination_by open scoped Classical in if p = 0 then 0 else if q = 0 then 1 else 2 + natDegree q
+decreasing_by
+  have hdeg := fun (h : -p % q ≠ 0) (hq : q ≠ 0) =>
+    natDegree_lt_natDegree h (degree_mod_lt (-p) hq)
+  grind
+
 /-- Mapping coefficients through a field homomorphism maps every entry of the signed
 Euclidean remainder sequence, including when either input is zero. -/
 @[simp]
 theorem sturmSeq_map {L : Type*} [Field L] [DecidableEq L]
     (p q : K[X]) (f : K →+* L) :
     sturmSeq (p.map f) (q.map f) = (sturmSeq p q).map (Polynomial.map f) := by
-  induction p, q using sturmSeq.induct with
+  induction p, q using sturmSeq_induction with
   | case1 q => simp
   | case2 p q hp ih =>
     rw [sturmSeq_cons (map_ne_zero hp), sturmSeq_cons hp, List.map_cons,
@@ -77,7 +94,7 @@ predecessors. -/
 theorem eq_neg_mod_of_getElem?_sturmSeq {p q a b c : K[X]} {i : ℕ}
     (ha : (sturmSeq p q)[i]? = some a) (hb : (sturmSeq p q)[i + 1]? = some b)
     (hc : (sturmSeq p q)[i + 2]? = some c) : c = -a % b := by
-  induction p, q using sturmSeq.induct generalizing i with
+  induction p, q using sturmSeq_induction generalizing i with
   | case1 q => simp at ha
   | case2 p q hp ih =>
     rw [sturmSeq_cons hp] at ha hb hc
@@ -101,7 +118,7 @@ decrease. The first two entries are unconstrained. -/
 theorem natDegree_lt_of_getElem?_sturmSeq {p q s t : K[X]} {i : ℕ}
     (hs : (sturmSeq p q)[i + 1]? = some s) (ht : (sturmSeq p q)[i + 2]? = some t) :
     t.natDegree < s.natDegree := by
-  induction p, q using sturmSeq.induct generalizing i with
+  induction p, q using sturmSeq_induction generalizing i with
   | case1 q => simp at hs
   | case2 p q hp ih =>
     rw [sturmSeq_cons hp] at hs ht
@@ -124,7 +141,7 @@ theorem natDegree_lt_of_getElem?_sturmSeq {p q s t : K[X]} {i : ℕ}
 Sturm sequence. -/
 theorem natDegree_le_of_mem_sturmSeq {p q s : K[X]} (hs : s ∈ sturmSeq p q)
     (hq : q.natDegree ≤ p.natDegree) : s.natDegree ≤ p.natDegree := by
-  induction p, q using sturmSeq.induct with
+  induction p, q using sturmSeq_induction with
   | case1 q => simp at hs
   | case2 p q hp ih =>
     rw [sturmSeq_cons hp, List.mem_cons] at hs

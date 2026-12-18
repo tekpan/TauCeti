@@ -7,6 +7,7 @@ module
 
 public import Mathlib.Algebra.Polynomial.Sturm.Sequence
 public import Mathlib.RingTheory.Polynomial.Content
+import TauCeti.Algebra.Polynomial.Sturm.Sequence
 
 /-!
 # The last polynomial in a Sturm sequence
@@ -29,7 +30,7 @@ variable {K : Type*} [Field K] [DecidableEq K]
 /-- The last entry of a nonempty Sturm sequence divides both input polynomials. -/
 theorem getLast?_sturmSeq_dvd {p q s : K[X]}
     (hs : (sturmSeq p q).getLast? = some s) : s ∣ p ∧ s ∣ q := by
-  induction p, q using sturmSeq.induct with
+  induction p, q using sturmSeq_induction with
   | case1 q => simp at hs
   | case2 p q hp ih =>
     rw [sturmSeq_cons hp, List.getLast?_cons] at hs
