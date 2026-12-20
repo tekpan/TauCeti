@@ -14,6 +14,7 @@ public import TauCeti.RingTheory.PowerSeries.Borel
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.RingTheory.PowerSeries.Order
 import TauCeti.Data.Nat.Factorial.Field
+import TauCeti.Order.Partition.Finpartition
 import TauCeti.Order.Partition.Surjection
 import TauCeti.RingTheory.Derivation.Basic
 import TauCeti.RingTheory.PowerSeries.Trigonometric
@@ -52,6 +53,8 @@ labellings (`Finpartition.factorial_mul_sum_prod_parts_eq_sum_prod_fiber`).
   `b n = ∑ₖ (n choose k) a k` for all `n` (`TauCeti.egf_eq_egf_mul_exp_iff`).
   It also expresses `PowerSeries.cos` (`TauCeti.cos_eq_egf`) and `exp X + exp (-X)`
   (`TauCeti.exp_add_rescale_neg_one_exp_eq_egf`) as exponential generating functions.
+* `TauCeti.mul_blockProductSum`: the derivative form of the exponential formula,
+  `n h(n) = ∑ₖ (n choose k) k c(k) h(n − k)` for `h = blockProductSum c`.
 * `TauCeti.blockProductSum`: the sum over the set partitions of `Fin n` of the products of the
   weights of the block sizes.
 * `TauCeti.factorial_mul_coeff_prod_egf`: `n! [Xⁿ] ∏ᵢ egf (cᵢ)` is the sum over the maps
@@ -262,6 +265,191 @@ theorem blockProductSum_zero [CommSemiring R] (c : ℕ → R) : blockProductSum 
   rw [blockProductSum, univ_eq_empty, ← bot_eq_empty, Fintype.sum_unique,
     Finpartition.default_eq_empty]
   simp
+
+/-- Avoiding a part of a partition deletes that part: the remaining parts still partition the
+complement of the avoided set. -/
+private lemma parts_avoid_of_mem_parts {n : ℕ} {P : Finpartition (univ : Finset (Fin n))}
+    {B : Finset (Fin n)} (hB : B ∈ P.parts) :
+    (P.avoid B).parts = P.parts.erase B := by
+  ext C
+  rw [Finpartition.mem_avoid, Finset.mem_erase]
+  constructor
+  · rintro ⟨D, hD, hDB, rfl⟩
+    have hne : D ≠ B := fun h => hDB (h ▸ le_rfl)
+    have hdisj : Disjoint D B := P.disjoint hD hB hne
+    rw [Finset.sdiff_eq_self_iff_disjoint.mpr hdisj]
+    exact ⟨hne, hD⟩
+  · rintro ⟨hCB, hC⟩
+    refine ⟨C, hC, ?_, ?_⟩
+    · intro hle
+      have hdisj : Disjoint C B := P.disjoint hC hB hCB
+      have hCeq : C ∩ B = C := Finset.inter_eq_left.mpr hle
+      have hempty : C = ∅ := by
+        rw [← hCeq]
+        exact Finset.disjoint_iff_inter_eq_empty.mp hdisj
+      exact (P.ne_bot hC) (by simpa using hempty)
+    · exact Finset.sdiff_eq_self_iff_disjoint.mpr (P.disjoint hC hB hCB)
+
+/-- The block-product sum over the partitions of a finite subset of `Fin n` depends only on the
+cardinality of the subset. -/
+private lemma sum_finpartition_prod_eq_blockProductSum {n : ℕ} (s : Finset (Fin n))
+    [CommSemiring R] (c : ℕ → R) :
+    ∑ P : Finpartition s, ∏ B ∈ P.parts, c #B = blockProductSum c #s := by
+  obtain ⟨m, f, hf, rfl⟩ :
+      ∃ (m : ℕ) (f : Fin m → Fin n), Function.Injective f ∧
+        (univ : Finset (Fin m)).image f = s :=
+    ⟨#s, (↑) ∘ s.equivFin.symm, Subtype.val_injective.comp s.equivFin.symm.injective, by
+      rw [← image_image, image_univ_equiv, univ_eq_attach, attach_image_val]⟩
+  rw [Finset.card_image_of_injective _ hf, Finset.card_univ, Fintype.card_fin,
+    blockProductSum]
+  refine (Fintype.sum_bijective (Finpartition.comap f)
+    (Finpartition.comap_bijective_of_injOn hf.injOn)
+    (fun P : Finpartition ((univ : Finset (Fin m)).image f) => ∏ B ∈ P.parts, c #B)
+    (fun P : Finpartition (univ : Finset (Fin m)) => ∏ B ∈ P.parts, c #B)
+    (fun P => ?_))
+  rw [Finpartition.prod_parts_comap]
+  refine Finset.prod_congr rfl fun C hC => ?_
+  rw [← Finset.card_image_of_injective _ hf, Finpartition.image_filter_mem_of_mem_parts hC]
+
+/-- A partition of `univ \ B` extends to a partition of `univ` with `B` as a part, and this is
+inverse to avoiding `B` on partitions in which `B` is a part. -/
+private noncomputable def extendEquiv {n : ℕ} {B : Finset (Fin n)} (hB : B.Nonempty) :
+    Finpartition ((univ : Finset (Fin n)) \ B) ≃
+      {P : Finpartition (univ : Finset (Fin n)) // B ∈ P.parts} where
+  toFun Q :=
+    ⟨Q.extend (Finset.ne_empty_iff_nonempty.mpr hB) disjoint_sdiff_self_left
+        (Finset.sdiff_union_of_subset (Finset.subset_univ B)), by
+      rw [Finpartition.extend_parts]
+      exact Finset.mem_insert_self B Q.parts⟩
+  invFun P := P.val.avoid B
+  left_inv Q := by
+    apply Finpartition.ext
+    have hBnotMem : B ∉ Q.parts := by
+      intro hmem
+      obtain ⟨x, hx⟩ := hB
+      have hx' : x ∈ (univ : Finset (Fin n)) \ B := Q.le hmem hx
+      simp [hx] at hx'
+    have hmem : B ∈ (Q.extend (Finset.ne_empty_iff_nonempty.mpr hB) disjoint_sdiff_self_left
+        (Finset.sdiff_union_of_subset (Finset.subset_univ B))).parts := by
+      rw [Finpartition.extend_parts]
+      exact Finset.mem_insert_self B Q.parts
+    rw [parts_avoid_of_mem_parts hmem, Finpartition.extend_parts, Finset.erase_insert hBnotMem]
+  right_inv P := by
+    apply Subtype.ext
+    apply Finpartition.ext
+    rw [Finpartition.extend_parts, parts_avoid_of_mem_parts P.property,
+      Finset.insert_erase P.property]
+
+/-- Summing over partitions in which `B` is a part is the same as summing over partitions of
+`univ \ B`, with a factor `c #B` for the part `B`. -/
+private lemma sum_finpartition_ite_mem_parts {n : ℕ} [CommSemiring R] (c : ℕ → R)
+    (B : Finset (Fin n)) :
+    ∑ P : Finpartition (univ : Finset (Fin n)),
+        (if B ∈ P.parts then (#B : R) * ∏ C ∈ P.parts, c #C else 0)
+      = (#B : R) * c #B *
+          ∑ Q : Finpartition ((univ : Finset (Fin n)) \ B), ∏ D ∈ Q.parts, c #D := by
+  by_cases hB : B.Nonempty
+  · have hsub :
+        ∑ P : Finpartition (univ : Finset (Fin n)),
+            (if B ∈ P.parts then (#B : R) * ∏ C ∈ P.parts, c #C else 0)
+          = ∑ P : {P : Finpartition (univ : Finset (Fin n)) // B ∈ P.parts},
+              (#B : R) * ∏ C ∈ P.val.parts, c #C := by
+      rw [← Finset.sum_filter]
+      rw [Finset.sum_subtype (p := fun P : Finpartition (univ : Finset (Fin n)) => B ∈ P.parts)
+        (s := Finset.univ.filter fun P : Finpartition (univ : Finset (Fin n)) => B ∈ P.parts)
+        (fun P => by simp) (fun P => (#B : R) * ∏ C ∈ P.parts, c #C)]
+    have hnotmem : ∀ Q : Finpartition ((univ : Finset (Fin n)) \ B), B ∉ Q.parts := by
+      intro Q hmem
+      obtain ⟨x, hx⟩ := hB
+      have hx' : x ∈ (univ : Finset (Fin n)) \ B := Q.le hmem hx
+      simp [hx] at hx'
+    rw [hsub, Finset.mul_sum]
+    refine (Fintype.sum_equiv (extendEquiv hB)
+      (fun Q => (#B : R) * c #B * ∏ D ∈ Q.parts, c #D)
+      (fun P : {P : Finpartition (univ : Finset (Fin n)) // B ∈ P.parts} =>
+        (#B : R) * ∏ C ∈ P.val.parts, c #C)
+      (fun Q => ?_)).symm
+    simp only [extendEquiv, Equiv.coe_fn_mk]
+    rw [Finpartition.extend_parts, Finset.prod_insert (hnotmem Q)]
+    ring
+  · have hBempty : B = ∅ := Finset.not_nonempty_iff_eq_empty.mp hB
+    simp [hBempty]
+
+/-- The size `n` of `Fin n` times the block-product sum is the sum over partitions with a
+distinguished block, weighted by the size of that block. -/
+private lemma n_mul_blockProductSum_eq_sum_parts [CommSemiring R] (c : ℕ → R) (n : ℕ) :
+    (n : R) * blockProductSum c n =
+      ∑ P : Finpartition (univ : Finset (Fin n)),
+        ∑ B ∈ P.parts, (#B : R) * ∏ C ∈ P.parts, c #C := by
+  rw [blockProductSum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun P _ => ?_
+  rw [← Finset.sum_mul]
+  congr 1
+  rw [← Nat.cast_sum, P.sum_card_parts, Finset.card_univ, Fintype.card_fin]
+
+/-- Regrouping over the distinguished block of a partition gives the sum over subsets `B` of
+`Fin n` and partitions of the complement of `B`. -/
+private lemma sum_parts_eq_sum_complement [CommSemiring R] (c : ℕ → R) (n : ℕ) :
+    ∑ P : Finpartition (univ : Finset (Fin n)),
+        ∑ B ∈ P.parts, (#B : R) * ∏ C ∈ P.parts, c #C
+      = ∑ B : Finset (Fin n), (#B : R) * c #B * blockProductSum c (n - #B) := by
+  calc ∑ P : Finpartition (univ : Finset (Fin n)),
+        ∑ B ∈ P.parts, (#B : R) * ∏ C ∈ P.parts, c #C
+      = ∑ B : Finset (Fin n), ∑ P : Finpartition (univ : Finset (Fin n)),
+          (if B ∈ P.parts then (#B : R) * ∏ C ∈ P.parts, c #C else 0) := by
+        calc ∑ P : Finpartition (univ : Finset (Fin n)),
+              ∑ B ∈ P.parts, (#B : R) * ∏ C ∈ P.parts, c #C
+            = ∑ P : Finpartition (univ : Finset (Fin n)), ∑ B : Finset (Fin n),
+                (if B ∈ P.parts then (#B : R) * ∏ C ∈ P.parts, c #C else 0) := by
+              refine Finset.sum_congr rfl fun P _ => ?_
+              rw [← Finset.sum_filter]
+              congr 1
+              ext B
+              simp
+          _ = ∑ B : Finset (Fin n), ∑ P : Finpartition (univ : Finset (Fin n)),
+                (if B ∈ P.parts then (#B : R) * ∏ C ∈ P.parts, c #C else 0) := by
+              rw [Finset.sum_comm]
+    _ = ∑ B : Finset (Fin n), (#B : R) * c #B *
+          ∑ Q : Finpartition ((univ : Finset (Fin n)) \ B), ∏ D ∈ Q.parts, c #D := by
+        refine Finset.sum_congr rfl fun B _ => sum_finpartition_ite_mem_parts c B
+    _ = ∑ B : Finset (Fin n), (#B : R) * c #B * blockProductSum c (n - #B) := by
+        refine Finset.sum_congr rfl fun B _ => ?_
+        rw [sum_finpartition_prod_eq_blockProductSum,
+          Finset.card_sdiff_of_subset (Finset.subset_univ B), Finset.card_univ,
+          Fintype.card_fin]
+
+/-- Grouping subsets of `Fin n` by cardinality rewrites the sum over complements as a sum over
+block sizes with binomial multiplicities. -/
+private lemma sum_complement_eq_choose_sum [CommSemiring R] (c : ℕ → R) (n : ℕ) :
+    ∑ B : Finset (Fin n), (#B : R) * c #B * blockProductSum c (n - #B)
+      = ∑ k ∈ range (n + 1), (n.choose k : R) * k * c k * blockProductSum c (n - k) := by
+  rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := Finset.range (n + 1))
+    (g := fun B : Finset (Fin n) => #B)
+    (fun B _ => Finset.mem_range.mpr (Nat.lt_succ_of_le (by simpa using B.card_le_univ)))]
+  refine Finset.sum_congr rfl fun k _ => ?_
+  have hfilt : (Finset.univ.filter fun B : Finset (Fin n) => #B = k)
+      = Finset.powersetCard k (Finset.univ : Finset (Fin n)) := by
+    ext B
+    simp [Finset.mem_powersetCard]
+  rw [hfilt]
+  have hconst : ∀ B ∈ Finset.powersetCard k (Finset.univ : Finset (Fin n)),
+      (#B : R) * c #B * blockProductSum c (n - #B) =
+        (k : R) * c k * blockProductSum c (n - k) := by
+    intro B hB
+    rw [(Finset.mem_powersetCard.mp hB).2]
+  rw [Finset.sum_congr rfl hconst, Finset.sum_const, Finset.card_powersetCard,
+    Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+  ring
+
+/-- **The derivative form of the exponential formula** (Wilf, Theorem 3.10.1): for every weight
+sequence `c` and every `n`,
+`n · h(n) = ∑_{k=0}^{n} (n choose k) · k · c(k) · h(n − k)` with `h` the block-product
+sum. -/
+theorem mul_blockProductSum [CommSemiring R] (c : ℕ → R) (n : ℕ) :
+    (n : R) * blockProductSum c n =
+      ∑ k ∈ range (n + 1), (n.choose k : R) * k * c k * blockProductSum c (n - k) := by
+  rw [n_mul_blockProductSum_eq_sum_parts, sum_parts_eq_sum_complement,
+    sum_complement_eq_choose_sum]
 
 /-- **The exponential formula** (Flajolet–Sedgewick, Theorem II.1; Wilf, Theorem 3.4.1). If
 `c 0 = 0`, the exponential generating function of the block-product sum of `c` is the
